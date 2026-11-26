@@ -8,7 +8,7 @@ A GitHub-ready foundation for enriching IP indicators, managing security finding
 - IPv4/IPv6 IOC input validation and deduplication.
 - AlienVault OTX enrichment adapter (free API key recommended).
 - Transparent heuristic score based on OTX pulse count; not an official vendor score.
-- Markdown report output and resilient handling of rate limits/transient failures.
+- Markdown, HTML, JSON and PDF report output and resilient handling of rate limits/transient failures.
 - Security architecture, threat model, IT audit programme, control register, risk register, hardening baselines and operational procedures.
 - GitHub Actions CI checks, dependency review guidance, secret-scanning guidance and issue templates.
 
@@ -19,7 +19,10 @@ python3 -m venv .venv
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 export OTX_API_KEY="YOUR_KEY"
-python -m ioc_platform.cli sample_iocs.txt --output reports/ioc-report.md
+python -m ioc_platform.cli sample_iocs.txt --output reports/ioc-report.md --format markdown
+python -m ioc_platform.cli sample_iocs.txt --output reports/ioc-report.html --format html
+python -m ioc_platform.cli sample_iocs.txt --output reports/ioc-report.json --format json
+python -m ioc_platform.cli sample_iocs.txt --output reports/ioc-report.pdf --format pdf
 ```
 Get an OTX API key at https://otx.alienvault.com/. Without a key, access may be restricted.
 

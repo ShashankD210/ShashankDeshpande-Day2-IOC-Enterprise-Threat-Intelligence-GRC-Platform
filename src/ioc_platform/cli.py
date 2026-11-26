@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import argparse
+import html
 import ipaddress
+import json
 import sys
 import time
 from pathlib import Path
 
 import requests
+from fpdf import FPDF
 
 from .enrichment import EnrichmentError, OTXClient
 
@@ -43,10 +46,125 @@ def render_markdown(rows: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_html(rows: list[dict]) -> str:
+    escaped_rows = []
+    for row in rows:
+        country = html.escape(str(row["country"])).replace("\n", " ")
+        escaped_rows.append(
+            f"<tr><td>{html.escape(row['ip'])}</td>"
+            f"<td>{country}</td>"
+            f"<td>{row['threat_score']}</td></tr>"
+        )
+    rows_html = "\n".join(escaped_rows)
+    return (
+        "<!DOCTYPE html>\n"
+        "<html lang=\"en\">\n"
+        "<head>\n"
+        '  <meta charset=\"UTF-8\">\n'
+        '  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n'
+        "  <title>IOC Enrichment Report</title>\n"
+        "  <style>\n"
+        "    body { font-family: Arial, sans-serif; margin: 2em; }\n"
+        "    h1 { color: #333; }\n"
+        "    table { border-collapse: collapse; width: 100%; margin-top: 1em; }\n"
+        "    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }\n"
+        "    th { background-color: #f2f2f2; }\n"
+        "    tr:nth-child(even) { background-color: #f9f9f9; }\n"
+        "    .disclaimer { font-style: italic; color: #666; margin-top: 1em; }\n"
+        "  </style>\n"
+        "</head>\n"
+        "<body>\n"
+        "  <h1>IOC Enrichment Report</h1>\n"
+        '  <p class="disclaimer">Threat Score is a local heuristic: min(100, OTX pulse count × 10). '
+        "It is not an official OTX score or a probability of compromise.</p>\n"
+        "  <table>\n"
+        "    <thead>\n"
+        "      <tr><th>IP</th><th>Country</th><th>Threat Score</th></tr>\n"
+        "    </thead>\n"
+        "    <tbody>\n"
+        f"{rows_html}\n"
+        "    </tbody>\n"
+        "  </table>\n"
+        "</body>\n"
+        "</html>\n"
+    )
+
+
+def render_json(rows: list[dict]) -> str:
+    output = {
+        "report": "IOC Enrichment Report",
+        "disclaimer": "Threat Score is a local heuristic: min(100, OTX pulse count × 10). "
+        "It is not an official OTX score or a probability of compromise.",
+        "indicators": rows,
+    }
+    return json.dumps(output, indent=2) + "\n"
+
+
+def render_pdf(rows: list[dict]) -> bytes:
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(0, 10, "IOC Enrichment Report", new_x="LMARGIN", new_y="NEXT", align="C")
+    pdf.ln(5)
+    pdf.set_font("Helvetica", "I", 9)
+    pdf.multi_cell(
+        0,
+        5,
+        "Threat Score is a local heuristic: min(100, OTX pulse count x 10). "
+        "It is not an official OTX score or a probability of compromise.",
+    )
+    pdf.ln(5)
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(40, 8, "IP", border=1)
+    pdf.cell(60, 8, "Country", border=1)
+    pdf.cell(30, 8, "Threat Score", border=1, new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 10)
+    for row in rows:
+        country = str(row["country"])
+        pdf.cell(40, 8, row["ip"], border=1)
+        pdf.cell(60, 8, country, border=1)
+        pdf.cell(30, 8, str(row["threat_score"]), border=1, new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
+def detect_format(output: Path | None, explicit_format: str | None) -> str:
+    if explicit_format:
+        return explicit_format
+    if output is not None:
+        suffix = output.suffix.lower().lstrip(".")
+        if suffix in ("html", "htm"):
+            return "html"
+        if suffix == "json":
+            return "json"
+        if suffix == "pdf":
+            return "pdf"
+    return "markdown"
+
+
+def write_report(content: str | bytes, output: Path, fmt: str) -> None:
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        if fmt == "pdf" and isinstance(content, bytes):
+            output.write_bytes(content)
+        else:
+            output.write_text(str(content), encoding="utf-8")
+        print(f"[INFO] Report saved: {output}", file=sys.stderr)
+    except OSError as exc:
+        print(f"[ERROR] Cannot write report: {exc}", file=sys.stderr)
+        raise
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enrich public IP indicators using AlienVault OTX.")
     parser.add_argument("input", nargs="?", default="sample_iocs.txt")
-    parser.add_argument("-o", "--output", help="Optional Markdown report path")
+    parser.add_argument("-o", "--output", help="Optional report output path")
+    parser.add_argument(
+        "-f",
+        "--format",
+        choices=["markdown", "html", "json", "pdf"],
+        default=None,
+        help="Output format (default: markdown, or inferred from output extension)",
+    )
     parser.add_argument("--delay", type=float, default=None, help="Delay between requests in seconds")
     parser.add_argument("--offline", action="store_true", help="Generate report without contacting OTX (useful for testing or offline environments)")
     args = parser.parse_args(argv)
@@ -72,7 +190,6 @@ def main(argv: list[str] | None = None) -> int:
     rows, failures = [], 0
     for index, ip in enumerate(iocs):
         if args.offline:
-            # Offline mode: create placeholder row without network call
             row = {"ip": ip, "country": "Offline", "threat_score": "N/A"}
             print(f"[OFFLINE] {ip}: placeholder used", file=sys.stderr)
         else:
@@ -88,22 +205,37 @@ def main(argv: list[str] | None = None) -> int:
         if index < len(iocs) - 1 and delay:
             time.sleep(delay)
 
-    report = (
-        "# IOC Enrichment Report\n\n"
-        "> Threat Score is a local heuristic: min(100, OTX pulse count × 10). "
-        "It is not an official OTX score or a probability of compromise.\n\n"
-        + render_markdown(rows)
-    )
-    print(report, end="")
-    if args.output:
-        try:
-            output = Path(args.output)
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_text(report, encoding="utf-8")
-            print(f"[INFO] Report saved: {output}", file=sys.stderr)
-        except OSError as exc:
-            print(f"[ERROR] Cannot write report: {exc}", file=sys.stderr)
+    output_path = Path(args.output) if args.output else None
+    fmt = detect_format(output_path, args.format)
+
+    if fmt == "markdown":
+        report = (
+            "# IOC Enrichment Report\n\n"
+            "> Threat Score is a local heuristic: min(100, OTX pulse count × 10). "
+            "It is not an official OTX score or a probability of compromise.\n\n"
+            + render_markdown(rows)
+        )
+        print(report, end="")
+        if output_path:
+            write_report(report, output_path, fmt)
+    elif fmt == "html":
+        report = render_html(rows)
+        print(report, end="")
+        if output_path:
+            write_report(report, output_path, fmt)
+    elif fmt == "json":
+        report = render_json(rows)
+        print(report, end="")
+        if output_path:
+            write_report(report, output_path, fmt)
+    elif fmt == "pdf":
+        pdf_bytes = render_pdf(rows)
+        if output_path:
+            write_report(pdf_bytes, output_path, fmt)
+        else:
+            print("[ERROR] PDF format requires --output to specify a file path", file=sys.stderr)
             return 2
+
     return 1 if failures else 0
 
 
