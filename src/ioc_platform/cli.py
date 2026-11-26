@@ -50,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--delay", type=float, default=None, help="Delay between requests in seconds")
     parser.add_argument("--offline", action="store_true", help="Generate report without contacting OTX (useful for testing or offline environments)")
     args = parser.parse_args(argv)
+    if args.delay is not None and args.delay < 0:
+        parser.error("--delay must be >= 0")
     if args.offline:
         client = None
         delay = 0
@@ -58,8 +60,6 @@ def main(argv: list[str] | None = None) -> int:
         client = OTXClient.from_env()
         delay = args.delay if args.delay is not None else 0
         session = requests.Session()
-    if delay < 0:
-        parser.error("--delay must be >= 0")
     try:
         iocs = load_iocs(Path(args.input))
     except OSError as exc:
