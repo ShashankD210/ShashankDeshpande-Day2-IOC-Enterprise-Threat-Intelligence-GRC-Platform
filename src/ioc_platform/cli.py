@@ -8,11 +8,14 @@ import json
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import requests
 from fpdf import FPDF
 
 from .enrichment import EnrichmentError, OTXClient
+
+__version__ = "0.1.0"
 
 
 def load_iocs(path: Path) -> list[str]:
@@ -38,7 +41,7 @@ def load_iocs(path: Path) -> list[str]:
     return values
 
 
-def render_markdown(rows: list[dict]) -> str:
+def render_markdown(rows: list[dict[str, Any]]) -> str:
     lines = ["| IP | Country | Threat Score |", "|---|---|---:|"]
     for row in rows:
         country = str(row["country"]).replace("|", r"\|").replace("\n", " ")
@@ -46,7 +49,7 @@ def render_markdown(rows: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_html(rows: list[dict]) -> str:
+def render_html(rows: list[dict[str, Any]]) -> str:
     escaped_rows = []
     for row in rows:
         country = html.escape(str(row["country"])).replace("\n", " ")
@@ -90,7 +93,7 @@ def render_html(rows: list[dict]) -> str:
     )
 
 
-def render_json(rows: list[dict]) -> str:
+def render_json(rows: list[dict[str, Any]]) -> str:
     output = {
         "report": "IOC Enrichment Report",
         "disclaimer": "Threat Score is a local heuristic: min(100, OTX pulse count × 10). "
@@ -100,7 +103,7 @@ def render_json(rows: list[dict]) -> str:
     return json.dumps(output, indent=2) + "\n"
 
 
-def render_pdf(rows: list[dict]) -> bytes:
+def render_pdf(rows: list[dict[str, Any]]) -> bytes:
     pdf = FPDF()
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
@@ -167,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--delay", type=float, default=None, help="Delay between requests in seconds")
     parser.add_argument("--offline", action="store_true", help="Generate report without contacting OTX (useful for testing or offline environments)")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
     if args.delay is not None and args.delay < 0:
         parser.error("--delay must be >= 0")

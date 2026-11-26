@@ -65,7 +65,7 @@ class OTXClient:
             "source": "AlienVault OTX",
         }
 
-    def _get_json(self, session: requests.Session, url: str, headers: dict[str, str]) -> dict:
+    def _get_json(self, session: requests.Session, url: str, headers: dict[str, str]) -> dict[str, Any]:
         for attempt in range(max(1, self.max_retries)):
             try:
                 response = session.get(url, headers=headers, timeout=self.timeout)
