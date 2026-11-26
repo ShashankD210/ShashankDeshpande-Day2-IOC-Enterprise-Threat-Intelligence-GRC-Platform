@@ -70,13 +70,13 @@ class OTXClient:
             try:
                 response = session.get(url, headers=headers, timeout=self.timeout)
                 if (response.status_code == 429 or response.status_code in (500, 502, 503, 504)) and attempt < self.max_retries - 1:
-                        retry_after = response.headers.get("Retry-After")
-                        try:
-                            wait = min(float(retry_after), 60) if retry_after else 2 ** attempt
-                        except ValueError:
-                            wait = 2 ** attempt
-                        time.sleep(max(0, wait))
-                        continue
+                    retry_after = response.headers.get("Retry-After")
+                    try:
+                        wait = min(float(retry_after), 60) if retry_after else 2 ** attempt
+                    except ValueError:
+                        wait = 2 ** attempt
+                    time.sleep(max(0, wait))
+                    continue
                 if response.status_code in (401, 403):
                     raise EnrichmentError("OTX authentication/authorization failed; verify API key")
                 response.raise_for_status()

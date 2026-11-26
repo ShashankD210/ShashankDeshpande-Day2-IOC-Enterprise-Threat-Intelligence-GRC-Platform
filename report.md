@@ -4,6 +4,6 @@
 
 | IP | Country | Threat Score |
 |---|---|---:|
-| 8.8.8.8 | Lookup failed | N/A |
-| 1.1.1.1 | Lookup failed | N/A |
-| 185.199.108.153 | Lookup failed | N/A |
+| 8.8.8.8 | United States of America | 0 |
+| 1.1.1.1 | Australia | 0 |
+| 185.199.108.153 | United States of America | 100 |
