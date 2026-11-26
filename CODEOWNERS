@@ -1,0 +1,5 @@
+# Replace placeholders with actual GitHub usernames/teams before enabling required reviews.
+* @REPLACE_WITH_MAINTAINER
+/docs/security/ @REPLACE_WITH_SECURITY_TEAM
+/docs/compliance/ @REPLACE_WITH_PRIVACY_OR_COMPLIANCE_TEAM
+/.github/ @REPLACE_WITH_PLATFORM_TEAM

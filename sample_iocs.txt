@@ -1,0 +1,4 @@
+# Example public IPs; replace with authorised indicators
+8.8.8.8
+1.1.1.1
+185.199.108.153

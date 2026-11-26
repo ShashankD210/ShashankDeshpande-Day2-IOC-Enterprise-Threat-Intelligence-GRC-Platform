@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ioc-enterprise-platform"
+version = "0.1.0"
+description = "IOC enrichment CLI with security and GRC documentation"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31.0,<3"]
+
+[project.scripts]
+ioc-enrich = "ioc_platform.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
